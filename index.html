@@ -112,7 +112,7 @@ function avatar(parent,showHead){
   head.position.copy(h);head.quaternion.copy(q);body.position.copy(h);body.rotation.y=yaw;
   limbs.forEach((l,i)=>{const H=hands[i];l.arm.visible=l.hand.visible=H.on;if(!H.on)return;
    const sh=V(l.s*.23,-.33,.08).applyAxisAngle(V(0,1,0),yaw).add(h);
-   l.hand.position.copy(H.pos);l.hand.quaternion.copy(H.q);
+   l.hand.position.copy(H.pos);l.hand.children.forEach(m=>m.material=H.tint||fur);l.hand.quaternion.copy(H.q);
    l.arm.position.copy(sh).lerp(H.pos,.5);l.arm.scale.z=sh.distanceTo(H.pos);l.arm.quaternion.setFromUnitVectors(V(0,0,1),H.pos.clone().sub(sh).normalize())})}}
 const me=avatar(S,false),reflection=avatar(mirror,true);
 // movement, modeled on Another-Axiom/GorillaLocomotion (MIT license)
@@ -128,7 +128,7 @@ function push(c,r){let hit=null;for(const b of solids){const p=b.clampPoint(c,V(
 // swept sphere with a little surface slide; ceilings give no grip
 function sweep(from,move,r,slip){const c=from.clone(),N=Math.max(1,Math.ceil(move.length()/.04)),step=move.clone().divideScalar(N);
  for(let i=0;i<N;i++){c.add(step);const n=push(c,r);if(n){const ceil=n.y<-.7;
-  c.add(from.clone().add(move).sub(c).projectOnPlane(n).multiplyScalar(ceil?1:slip));push(c,r);return{pos:c,ceil}}}
+  c.add(from.clone().add(move).sub(c).projectOnPlane(n).multiplyScalar(ceil?1:slip));push(c,r);return{pos:c,ceil,n}}}
  return null}
 const world=l=>l.clone().applyAxisAngle(V(0,1,0),yaw).add(P).add(V(0,-drop,0));
 function reset(){P.set(1.5,0,-.3);prev.copy(P);vel.set(0,0,0);hist.length=0;hands.forEach(h=>{h.last=null;h.was=false});
@@ -146,6 +146,8 @@ function move(dt){
  const sum=V();let touching=0,any=false;
  for(const h of hands){h.on=!!h.src&&h.grip.position.lengthSq()>0;h.hit=false;if(!h.on)continue;const t=target(h);if(!h.last)h.last=t.clone();
   const d=t.clone().sub(h.last);d.y-=19.6*dt*dt;const c=sweep(h.last,d,.07,.03);
+  if(c){h.n=c.n;if(showNormals&&!h.contact){const a=new T.ArrowHelper(c.n,c.pos.clone().addScaledVector(c.n,-.07),.4,0xff00ff,.12,.08);a.life=.7;S.add(a);arrows.push(a)}}h.contact=!!c;
+  if(c&&c.ceil){const dy=Math.min(0,c.pos.y-t.y);P.y+=dy;if(dy<0){vel.y=Math.min(vel.y,Math.max(-5,dy/dt*.8));if(!h.bumped)tap()}h.bumped=true}else h.bumped=false;
   if(c&&!c.ceil){sum.add(h.was?h.last:c.pos).sub(t);h.hit=true;vel.set(0,0,0)}
   if(h.hit||h.was)touching++}
  if(touching>1)sum.multiplyScalar(.5);P.add(sum);
@@ -171,6 +173,7 @@ function part3(x1,x2,y1,y2,z1,z2,m){solid(x1,x2,y1,y2,z1,z2);if(m)mesh(x2-x1,y2-
 for(const[x1,x2,z1,z2]of[[8.2,8.4,-6.7,-3.5],[6.7,6.9,-5.2,-3.5],[5.5,6.9,-5.2,-5],[5.5,8.2,-6.7,-6.5],[5.3,5.5,-7.6,-6.5],[5.3,5.5,-5.2,-4],[1.4,1.6,-7.6,-4],[1.6,5.3,-7.6,-7.4],[1.6,5.3,-4.2,-4]])part3(x1,x2,-4,-2.2,z1,z2,wall);
 part3(1.4,8.4,-2.2,-2,-7.6,-3.5,wall);part3(1.4,8.4,-4.5,-4,-7.6,-3);
 part3(1.6,2.2,-3.33,-3.23,-7.4,-4.2,red);for(const z of[-7.3,-5.8,-4.3])part3(1.65,2.15,-4,-3.33,z-.05,z+.05,red);
+for(const[x1,x2,y1,y2]of[[6.7,6.9,-4,-2.2],[8.2,8.4,-4,-2.2],[6.9,8.2,-2.6,-2.2]])mesh(x2-x1,y2-y1,.48,(x1+x2)/2,(y1+y2)/2,-3.26,wall,S,false);
 const lamp=new T.PointLight(0xaaccff,.5,6);lamp.position.set(3.8,-2.5,-5.8);S.add(lamp);
 const vent=new T.Group();S.add(vent);vent.position.set(7.55,-3.3,-2.97);
 mesh(1.3,1.4,.05,0,0,0,dark,vent);for(const x of[-.3,0,.3])mesh(.09,.9,.02,x,0,.035,black,vent);
@@ -178,15 +181,30 @@ const ventBox=new T.Box3(V(6.9,-4,-3.1),V(8.2,-2.6,-2.95));solids.push(ventBox);
 // testing tools
 let fly=false,boost=false,showFps=false,boxes=null,frames=0,since=0;
 const hud=label(384,160,'#000'),hudMesh=new T.Mesh(new T.PlaneGeometry(.24,.1),hud.m);hud.m.depthTest=false;hudMesh.renderOrder=9;hudMesh.position.set(-.14,.14,-.6);hudMesh.visible=false;cam.add(hudMesh);
-const buttons=['FPS','HITBOX','FLY','SPEED','RESET'].map((name,i)=>{const l=label(128,128,'#333');l.draw([name],28);
- const o=new T.Mesh(new T.PlaneGeometry(.26,.26),l.m),at=V(4.6-i*.34,-2.95,-4.215);o.position.copy(at);o.rotation.y=Math.PI;S.add(o);return{name,l,at}});
+const buttons=['FPS','HITBOX','FLY','SPEED','RESET','ARROWS','BODY','HANDS'].map((name,i)=>{const l=label(128,128,'#333');l.draw([name],28);
+ const o=new T.Mesh(new T.PlaneGeometry(.26,.26),l.m),at=V(4.6-(i%5)*.34,i<5?-2.95:-3.35,-4.215);o.position.copy(at);o.rotation.y=Math.PI;S.add(o);return{name,l,at}});
 function use(b){tone(700,.07,.2,'square');let on=false;
  if(b.name==='FPS')on=hudMesh.visible=showFps=!showFps;
  if(b.name==='FLY')on=fly=!fly;
  if(b.name==='SPEED')on=boost=!boost;
  if(b.name==='RESET')reset();
  if(b.name==='HITBOX'){if(boxes){S.remove(boxes);boxes=null}else{boxes=new T.Group();solids.forEach(x=>boxes.add(new T.Box3Helper(x,0x00ff66)));S.add(boxes);on=true}}
+ if(b.name==='ARROWS')on=showNormals=!showNormals;
+ if(b.name==='BODY'){on=showBody=!showBody}
+ if(b.name==='HANDS')on=showHands=!showHands;
  b.l.m.color.set(on?0x55ff77:0xffffff)}
+let showNormals=false,showBody=false,showHands=false;const arrows=[];
+const wire=new T.MeshBasicMaterial({color:0xff8800,wireframe:true});
+const bodyBoxes=[.18,.21,.07,.07].map(r=>{const a=new T.Mesh(new T.SphereGeometry(r,10,7),wire),b=a.clone();S.add(a);mirror.add(b);return[a,b]});
+const tints=[0x22dd44,0xffdd00,0xff2222,0x2288ff].map(c=>new T.MeshBasicMaterial({color:c}));
+function debugView(dt,head){
+ const spots=[head,head.clone().add(V(0,-.42,0)),hands[0].on&&hands[0].pos,hands[1].on&&hands[1].pos];
+ bodyBoxes.forEach((pair,i)=>pair.forEach(m=>{m.visible=showBody&&!!spots[i];if(spots[i])m.position.copy(spots[i])}));
+ const v=hist.length?hist[hist.length-1]:V();
+ for(const h of hands){if(!h.on)continue;const stuck=solids.some(b=>b.distanceToPoint(h.pos)<.045)||world(h.grip.position).distanceTo(h.pos)>.8;
+  const touch=h.was||h.contact,pushing=touch&&h.n&&v.dot(h.n)>.6;
+  h.tint=showHands?tints[stuck?2:pushing?3:touch?1:0]:null}
+ for(let i=arrows.length-1;i>=0;i--){if((arrows[i].life-=dt)<0){S.remove(arrows[i]);arrows.splice(i,1)}}}
 // radio: a soft tune made in code
 let music=null,next=0,bar=0,radioCool=0;
 function toggleRadio(){tone(500,.05,.2,'square');if(music){music.disconnect();music=null}else if(ac){music=ac.createGain();music.connect(ac.destination);next=ac.currentTime+.1}}
@@ -197,7 +215,9 @@ function playRadio(head){if(!music)return;music.gain.value=1/(1+head.distanceTo(
  c.forEach(n=>note(n,next,3.4,.05));[1,3,2].forEach((k,i)=>note(c[k]+12,next+.4+i*.8,1.2,.035));next+=3.2}
 function extras(dt){const head=world(cam.position);radioCool-=dt;
  for(const h of hands){if(!h.on||!h.tip)continue;const g=h.src.gamepad,squeeze=g&&g.buttons[1]&&g.buttons[1].pressed;
-  if(squeeze&&!h.squeezed&&(ventBox.distanceToPoint(h.pos)<.3||ventBox.distanceToPoint(h.tip)<.3)){ventOpen=!ventOpen;noise(.4,.5,600,'bandpass');
+  if(squeeze&&!h.squeezed&&(ventBox.distanceToPoint(h.pos)<.3||ventBox.distanceToPoint(h.tip)<.3)){const hd=world(cam.position),inWay=[[hd,.24],[hd.clone().add(V(0,-.42,0)),.26],...hands.filter(k=>k.on).flatMap(k=>[[k.pos,.11],[k.last||k.pos,.11]])].some(([v,r])=>ventBox.distanceToPoint(v)<r);
+   if(ventOpen&&inWay){tone(160,.2,.3,'square');h.squeezed=squeeze;continue}
+   ventOpen=!ventOpen;noise(.4,.5,600,'bandpass');
    const i=solids.indexOf(ventBox);if(ventOpen)solids.splice(i,1);else solids.push(ventBox)}
   h.squeezed=squeeze;
   const onRadio=[h.pos,h.tip].some(a=>a.x>-.52&&a.x<.17&&a.y>.7&&a.y<1.13&&a.z>-1.95&&a.z<-1.52);
@@ -205,7 +225,7 @@ function extras(dt){const head=world(cam.position);radioCool-=dt;
   const b=buttons.find(b=>Math.min(b.at.distanceTo(h.tip),b.at.distanceTo(h.pos))<.15);
   if(b&&h.button!==b)use(b);h.button=b}
  vent.position.y+=((ventOpen?-1.9:-3.3)-vent.position.y)*Math.min(1,dt*8);
- playRadio(head);frames++;since+=dt;
+ playRadio(head);debugView(dt,head);frames++;since+=dt;
  if(since>.5){if(showFps)hud.draw(['FPS '+Math.round(frames/since)+'  '+(since/frames*1000).toFixed(1)+'ms','SPEED '+(hist.length?hist[hist.length-1].length().toFixed(1):0),'POS '+[P.x,P.y,P.z].map(v=>v.toFixed(1)).join(' '),'DRAWS '+R.info.render.calls],30);frames=0;since=0}}
 const clock=new T.Clock();
 R.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.033);

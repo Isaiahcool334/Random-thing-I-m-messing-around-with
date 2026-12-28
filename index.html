@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Golem Lab</title>
+<style>body{margin:0;overflow:hidden;background:#000;font:18px sans-serif}
+#b{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);padding:16px 28px;font-size:20px}</style></head><body>
+<button id="b">Enter VR</button>
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script>
+const T=THREE,V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
+const R=new T.WebGLRenderer({antialias:true});R.setSize(innerWidth,innerHeight);R.xr.enabled=true;document.body.appendChild(R.domElement);
+const S=new T.Scene();S.background=new T.Color(0x050505);
+const cam=new T.PerspectiveCamera(75,innerWidth/innerHeight,.05,60),rig=new T.Group();
+rig.add(cam);S.add(rig);cam.position.set(0,1.3,0);rig.position.set(1,0,1.8);
+S.add(new T.HemisphereLight(0xffffff,0x333333,.75));
+for(const x of[-9,1]){const l=new T.PointLight(0xffffff,.45,14);l.position.set(x,3,0);S.add(l)}
+const mirror=new T.Group();mirror.position.z=-6;mirror.scale.z=-1;S.add(mirror);
+function tex(base,grid){const c=document.createElement('canvas');c.width=c.height=32;const g=c.getContext('2d');
+ for(let x=0;x<32;x++)for(let y=0;y<32;y++){const v=base+Math.random()*30|0;g.fillStyle=`rgb(${v},${v},${v})`;g.fillRect(x,y,1,1)}
+ if(grid){g.fillStyle='#555';g.fillRect(0,0,32,1);g.fillRect(0,0,1,32)}
+ const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.magFilter=T.NearestFilter;return t}
+const mat=c=>new T.MeshLambertMaterial({color:c});
+const wall=new T.MeshLambertMaterial({map:tex(135)}),tile=new T.MeshLambertMaterial({map:tex(150,true)});
+const solids=[];
+function mesh(w,h,d,x,y,z,m,parent=S,reflect=true){
+ const g=new T.BoxGeometry(w,h,d),u=g.attributes.uv,s=[[d,h],[d,h],[w,d],[w,d],[w,h],[w,h]];
+ for(let i=0;i<24;i++){const f=s[i/4|0];u.setXY(i,u.getX(i)*f[0],u.getY(i)*f[1])}
+ const o=new T.Mesh(g,m);o.position.set(x,y,z);parent.add(o);
+ if(parent===S&&reflect)mirror.add(o.clone());return o}
+function solid(x1,x2,y1,y2,z1,z2,m){const b=new T.Box3(V(x1,y1,z1),V(x2,y2,z2));solids.push(b);
+ if(m)mesh(x2-x1,y2-y1,z2-z1,(x1+x2)/2,(y1+y2)/2,(z1+z2)/2,m);return b}
+// floors, ledge, ground, ceiling
+solid(-3,8,-4.5,0,-3,3,tile);solid(-4.6,-3,-.25,0,-3,3,tile);solid(-14,-3,-4.5,-4,-3,3,tile);
+solid(-14,8,4,4.5,-3,3,wall);
+// outer walls
+solid(-14.5,-14,-4,4,-3,3,wall);solid(8,8.5,0,4,-3,3,wall);
+solid(-14,8,-4.5,4,3,3.5,wall);
+solid(-14,8,-4.5,4,-3.5,-3);
+// thin back wall with a hole for the mirror
+function back(x1,x2,y1,y2){mesh(x2-x1,y2-y1,.02,(x1+x2)/2,(y1+y2)/2,-3.011,wall,S,false)}
+back(-14,2.7,-4.5,4);back(4.7,8,-4.5,4);back(2.7,4.7,2.2,4);back(2.7,4.7,-4.5,0);
+for(const[w,h,x,y]of[[.1,2.3,2.65,1.1],[.1,2.3,4.75,1.1],[2.2,.1,3.7,2.25]])mesh(w,h,.08,x,y,-2.96,mat(0x5a1018));
+// above the glass, and the shop doorway
+solid(-3.15,-2.85,3.2,4,-3,3,wall);solid(5,5.3,2.5,4,-3,3,wall);
+solid(5,5.3,0,2.5,-3,-1,wall);solid(5,5.3,0,2.5,1,3,wall);
+// bench, seat, radio
+const red=mat(0x8c2630),dark=mat(0x222222);
+solid(.2,2.2,.75,.9,-3,-2.35,red);solid(.2,.35,0,.75,-3,-2.35,red);solid(2.05,2.2,0,.75,-3,-2.35,red);
+solid(.55,1.85,.35,.48,-2.4,-1.9,red);mesh(.1,.35,.4,.65,.17,-2.15,dark);mesh(.1,.35,.4,1.75,.17,-2.15,dark);
+solid(.9,1.5,.9,1.25,-2.85,-2.55,dark);mesh(.22,.22,.02,1.05,1.07,-2.54,mat(0x777777));
+for(const s of[-1,1])mesh(.02,.45,.02,1.2+s*.12,1.45,-2.7,mat(0xcccccc)).rotation.z=-s*.5;
+// lights
+const glow=new T.MeshBasicMaterial({color:0xffffee});
+for(let x=-12;x<8;x+=3.2)for(const z of[-1.6,1.6])mesh(.9,.05,.9,x,3.98,z,glow);
+mesh(.04,.9,.04,0,3.55,0,dark);
+const shade=new T.Mesh(new T.ConeGeometry(.4,.45,8),dark);shade.position.set(0,2.9,0);S.add(shade);mirror.add(shade.clone());
+mesh(.3,.06,.3,0,2.66,0,glow);
+// glass
+const glassMat=new T.MeshBasicMaterial({color:0x55ddff,transparent:true,opacity:.3,depthWrite:false});
+const glass=mesh(.08,3.2,6,-3,1.6,0,glassMat,S,false),gBox=new T.Box3(V(-3.04,0,-3),V(-2.96,3.2,3));
+solids.push(gBox);const shards=[];
+function shatter(){glass.visible=false;solids.splice(solids.indexOf(gBox),1);
+ for(let i=0;i<60;i++){const o=new T.Mesh(new T.TetrahedronGeometry(.08+Math.random()*.12),glassMat);
+  o.position.set(-3,Math.random()*3,Math.random()*4-2);o.v=V(-1-Math.random()*3,Math.random()*2,Math.random()*2-1);S.add(o);shards.push(o)}}
+// golem avatar
+const stone=mat(0x77776f),moss=mat(0x4f8f2f),eye=new T.MeshBasicMaterial({color:0xffcc33});
+function golem(parent,showHead){
+ const body=new T.Group(),head=new T.Group();parent.add(body,head);
+ mesh(.5,.42,.3,0,-.5,.08,stone,body);mesh(.34,.3,.05,0,-.5,-.08,moss,body);
+ mesh(.34,.3,.3,0,0,0,stone,head);mesh(.38,.08,.34,0,.18,0,moss,head);
+ for(const s of[-1,1])mesh(.07,.05,.02,s*.08,.02,-.16,eye,head);
+ head.visible=showHead;
+ const limbs=[-1,1].map(s=>{const arm=mesh(.13,.13,1,0,0,0,moss,parent),fist=new T.Group();parent.add(fist);
+  mesh(.16,.11,.16,0,0,0,stone,fist);for(const i of[-1,0,1])mesh(.04,.05,.12,i*.055,0,-.13,stone,fist);return{s,arm,fist}});
+ return(h,q,hands)=>{const yaw=new T.Euler().setFromQuaternion(q,'YXZ').y;
+  head.position.copy(h);head.quaternion.copy(q);body.position.copy(h);body.rotation.y=yaw;
+  limbs.forEach((l,i)=>{const H=hands[i];l.arm.visible=l.fist.visible=H.on;if(!H.on)return;
+   const sh=V(l.s*.3,-.38,.08).applyAxisAngle(V(0,1,0),yaw).add(h);
+   l.fist.position.copy(H.pos);l.fist.quaternion.copy(H.q);
+   l.arm.position.copy(sh).lerp(H.pos,.5);l.arm.scale.z=sh.distanceTo(H.pos);l.arm.lookAt(parent.localToWorld(H.pos.clone()))})}}
+const me=golem(S,false),reflection=golem(mirror,true);
+// movement
+const hands=[0,1].map(i=>{const grip=R.xr.getControllerGrip(i),H={grip,on:false,pos:V(),q:new T.Quaternion(),anchor:null,n:V(),src:null};
+ rig.add(grip);grip.addEventListener('connected',e=>H.src=e.data);grip.addEventListener('disconnected',()=>H.src=null);return H});
+const P=V(1,0,1),vel=V(),hist=[];let drop=null,yaw=0,turned=false;
+function push(c,r){let hit=null;for(const b of solids){const p=b.clampPoint(c,V()),d=c.clone().sub(p),l=d.length();
+ if(l>=r)continue;
+ if(l>1e-5){d.divideScalar(l);c.addScaledVector(d,r-l);hit=d}
+ else{let best=1e9,a,s;for(const k of['x','y','z'])for(const g of[-1,1]){const q=g<0?c[k]-b.min[k]:b.max[k]-c[k];if(q<best){best=q;a=k;s=g}}
+  c[a]=s<0?b.min[a]-r:b.max[a]+r;hit=V();hit[a]=s}}
+ return hit}
+const world=l=>l.clone().applyAxisAngle(V(0,1,0),yaw).add(P).add(V(0,-drop,0));
+function reset(){P.set(1,0,1);vel.set(0,0,0);hist.length=0;hands.forEach(h=>h.anchor=null);
+ if(!glass.visible){glass.visible=true;solids.push(gBox);shards.splice(0).forEach(o=>S.remove(o))}}
+function move(dt){
+ if(drop===null){if(cam.position.y<.3)return;drop=cam.position.y-1}
+ const head=()=>world(cam.position);
+ for(const h of hands){const a=h.src&&h.src.gamepad;if(!a)continue;
+  if(a.buttons[4]&&a.buttons[4].pressed)reset();
+  if(h.src.handedness==='right'){const x=a.axes[2]||0;
+   if(Math.abs(x)>.7&&!turned){const old=head();yaw-=Math.sign(x)*Math.PI/4;P.add(old.sub(head()));hands.forEach(k=>k.anchor=null);turned=true}
+   if(Math.abs(x)<.3)turned=false}}
+ const target=h=>{const c=head();return world(h.grip.position).sub(c).multiplyScalar(1.2).add(c)};
+ const sum=V();let n=0;
+ for(const h of hands){h.on=!!h.src&&h.grip.position.lengthSq()>0;if(!h.on)continue;const t=target(h);
+  if(h.anchor){const d=t.clone().sub(h.anchor);if(d.dot(h.n)>.02||d.length()>1)h.anchor=null}
+  if(!h.anchor){const c=t.clone(),hit=push(c,.08);if(hit){h.anchor=c;h.n.copy(hit)}}
+  if(h.anchor){sum.add(h.anchor).sub(t);n++}}
+ if(n){const d=sum.divideScalar(n).clampLength(0,.25);P.add(d);vel.set(0,0,0);hist.push(d.clone().divideScalar(dt));if(hist.length>6)hist.shift()}
+ else{if(hist.length){hist.forEach(v=>vel.add(v));vel.divideScalar(hist.length).multiplyScalar(1.15).clampLength(0,6.5);hist.length=0}
+  vel.y-=9.8*dt;P.addScaledVector(vel,dt)}
+ const speedX=n?(hist[hist.length-1]||V()).x:vel.x;
+ if(glass.visible&&speedX<-1.5&&head().x<-2.5&&head().x>-3&&head().y<3.4)shatter();
+ for(const[off,r]of[[0,.18],[-.45,.28]]){const c=head().add(V(0,off,0)),before=c.clone(),hit=push(c,r);
+  if(hit){P.add(c.sub(before));const into=vel.dot(hit);if(into<0)vel.addScaledVector(hit,-into);if(hit.y>.7){vel.x*=.85;vel.z*=.85}}}
+ rig.position.set(P.x,P.y-drop,P.z);rig.rotation.y=yaw;rig.updateMatrixWorld(true);
+ for(const h of hands){if(!h.on)continue;h.pos.copy(h.anchor||target(h));h.grip.getWorldQuaternion(h.q)}
+ const q=cam.getWorldQuaternion(new T.Quaternion()),c=head();me(c,q,hands);reflection(c,q,hands)}
+const clock=new T.Clock();
+R.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.033);
+ if(R.xr.isPresenting&&dt>0)move(dt);
+ for(const o of shards){o.v.y-=9.8*dt;o.position.addScaledVector(o.v,dt);o.rotation.x+=dt*5;
+  const floor=o.position.x<-4.6?-3.95:.05;if(o.position.y<floor){o.position.y=floor;o.v.set(0,0,0)}}
+ R.render(S,cam)});
+const b=document.getElementById('b');
+b.onclick=async()=>{try{const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});
+ drop=null;await R.xr.setSession(s)}catch(e){b.textContent='Open this page in the Quest browser'}};
+</script></body></html>

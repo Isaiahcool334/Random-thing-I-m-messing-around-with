@@ -33,9 +33,9 @@ solid(-3,8.5,-.25,0,-3,2.2,tile);solid(-5,8.5,-4.5,-4,-3,6,tile);solid(-3.4,9,4,
 // outer walls, with the lower exit on the left
 solid(-3.4,-3,-4,4,-3,3.2,wall);solid(-3.4,-3,-4,4,4.5,6,wall);solid(-3.4,-3,-2,4,3.2,4.5,wall);
 solid(-5.4,-5,-4,-2,3,4.7,mat(0x050505));solid(-5,-3.4,-4,-2,2.9,3.2,wall);solid(-5,-3.4,-4,-2,4.5,4.8,wall);solid(-5,-3.4,-2,-1.8,3.2,4.5,wall);
-solid(8.5,9,-4,4,-3,6,wall);solid(-3,8.5,-4,4,6,6.5,wall);solid(-3.4,9,-4.5,4,-3.5,-3);
+solid(8.5,9,-4,4,-3,6,wall);solid(-3,8.5,-4,4,6,6.5,wall);solid(-3.4,6.9,-4.5,4,-3.5,-3);solid(8.2,9,-4.5,4,-3.5,-3);solid(6.9,8.2,-2.6,4,-3.5,-3);
 function back(x1,x2,y1,y2){mesh(x2-x1,y2-y1,.02,(x1+x2)/2,(y1+y2)/2,-3.011,wall,S,false)}
-back(-3,4.1,-4,4);back(5.5,8.5,-4,4);back(4.1,5.5,2.2,4);back(4.1,5.5,-4,0);
+back(-3,4.1,-4,4);back(5.5,6.9,-4,4);back(8.2,8.5,-4,4);back(6.9,8.2,-2.6,4);back(4.1,5.5,2.2,4);back(4.1,5.5,-4,0);
 const purple=mat(0x8a2be2);
 for(const[w,h,x,y]of[[.08,2.25,4.08,1.1],[.08,2.25,5.52,1.1],[1.52,.08,4.8,2.23]])mesh(w,h,.08,x,y,-2.96,purple);
 // glass wall and shop doorway
@@ -141,7 +141,7 @@ function move(dt){
   if(h.src.handedness==='right'){const x=a.axes[2]||0;
    if(Math.abs(x)>.7&&!turned){const old=head(),d=-Math.sign(x)*Math.PI/4;yaw+=d;P.add(old.sub(head()));prev.copy(P);vel.applyAxisAngle(V(0,1,0),d);hist.length=0;hands.forEach(k=>k.last=null);turned=true}
    if(Math.abs(x)<.3)turned=false}}
- const lastHead=head();vel.y-=9.8*dt;P.addScaledVector(vel,dt);
+ const lastHead=head();if(fly){vel.set(0,0,0);for(const h of hands){const g=h.src&&h.src.gamepad;if(g&&h.src.handedness==='left'){const m=V(g.axes[2]||0,0,g.axes[3]||0).applyQuaternion(cam.getWorldQuaternion(new T.Quaternion()));P.addScaledVector(m,4*dt)}}}else{vel.y-=9.8*dt;P.addScaledVector(vel,dt)}
  const target=h=>{const c=head();return world(h.grip.position).sub(c).multiplyScalar(1.4).clampLength(0,1.9).add(c)};
  const sum=V();let touching=0,any=false;
  for(const h of hands){h.on=!!h.src&&h.grip.position.lengthSq()>0;h.hit=false;if(!h.on)continue;const t=target(h);if(!h.last)h.last=t.clone();
@@ -156,15 +156,57 @@ function move(dt){
   if(h.was&&t.distanceTo(h.last)>1){h.last=t.clone();h.was=false}}
  hist.push(P.clone().sub(prev).divideScalar(dt));if(hist.length>8)hist.shift();prev.copy(P);
  const avg=hist.reduce((a,v)=>a.add(v),V()).divideScalar(hist.length);
- if(any&&avg.length()>.4)vel.copy(avg).multiplyScalar(1.3).clampLength(0,7.8);
+ if(any&&avg.length()>.4)vel.copy(avg).multiplyScalar(boost?1.9:1.3).clampLength(0,boost?12:7.8);
  const c=head();
  if(glass.visible&&c.x>.4&&c.x<2.8&&c.y<2.8&&Math.abs(c.z-1)<.4&&Math.abs(avg.z)>1.5&&(1-c.z)*avg.z>0){shatter(Math.sign(avg.z));smash()}
  rig.position.set(P.x,P.y-drop,P.z);rig.rotation.y=yaw;rig.updateMatrixWorld(true);
  for(const h of hands){if(!h.on)continue;h.pos.copy(h.last);h.grip.getWorldQuaternion(h.q);
   if(h.was&&!h.touched)tap();h.touched=h.was;
-  const a=h.pos,k=a.y<.875&&a.y>.7&&keys.find(k=>Math.abs(a.x-k.x)<.045&&Math.abs(a.z-k.z)<.045);
-  if(k&&h.key!==k.k){press(k.k);h.key=k.k}else if(a.y>.89)h.key=null}
- const q=cam.getWorldQuaternion(new T.Quaternion());me(c,q,hands);reflection(c,q,hands);tags.position.copy(c).add(V(0,.32,0))}
+  const a=V(0,0,-.17).applyQuaternion(h.q).add(h.pos);h.tip=a;
+  const k=a.y<.835&&a.y>.68&&keys.find(k=>Math.abs(a.x-k.x)<.045&&Math.abs(a.z-k.z)<.045);
+  if(k&&h.key!==k.k){press(k.k);h.key=k.k}else if(a.y>.865)h.key=null}
+ const q=cam.getWorldQuaternion(new T.Quaternion());me(c,q,hands);reflection(c,q,hands);tags.position.copy(c).add(V(0,.32,0));extras(dt)}
+// mod vent, tunnel and mod room
+function part3(x1,x2,y1,y2,z1,z2,m){solid(x1,x2,y1,y2,z1,z2);if(m)mesh(x2-x1,y2-y1,z2-z1,(x1+x2)/2,(y1+y2)/2,(z1+z2)/2,m,S,false)}
+for(const[x1,x2,z1,z2]of[[8.2,8.4,-6.7,-3.5],[6.7,6.9,-5.2,-3.5],[5.5,6.9,-5.2,-5],[5.5,8.2,-6.7,-6.5],[5.3,5.5,-7.6,-6.5],[5.3,5.5,-5.2,-4],[1.4,1.6,-7.6,-4],[1.6,5.3,-7.6,-7.4],[1.6,5.3,-4.2,-4]])part3(x1,x2,-4,-2.2,z1,z2,wall);
+part3(1.4,8.4,-2.2,-2,-7.6,-3.5,wall);part3(1.4,8.4,-4.5,-4,-7.6,-3);
+part3(1.6,2.2,-3.33,-3.23,-7.4,-4.2,red);for(const z of[-7.3,-5.8,-4.3])part3(1.65,2.15,-4,-3.33,z-.05,z+.05,red);
+const lamp=new T.PointLight(0xaaccff,.5,6);lamp.position.set(3.8,-2.5,-5.8);S.add(lamp);
+const vent=new T.Group();S.add(vent);vent.position.set(7.55,-3.3,-2.97);
+mesh(1.3,1.4,.05,0,0,0,dark,vent);for(const x of[-.3,0,.3])mesh(.09,.9,.02,x,0,.035,black,vent);
+const ventBox=new T.Box3(V(6.9,-4,-3.1),V(8.2,-2.6,-2.95));solids.push(ventBox);let ventOpen=false;
+// testing tools
+let fly=false,boost=false,showFps=false,boxes=null,frames=0,since=0;
+const hud=label(384,160,'#000'),hudMesh=new T.Mesh(new T.PlaneGeometry(.24,.1),hud.m);hud.m.depthTest=false;hudMesh.renderOrder=9;hudMesh.position.set(-.14,.14,-.6);hudMesh.visible=false;cam.add(hudMesh);
+const buttons=['FPS','HITBOX','FLY','SPEED','RESET'].map((name,i)=>{const l=label(128,128,'#333');l.draw([name],28);
+ const o=new T.Mesh(new T.PlaneGeometry(.26,.26),l.m),at=V(4.6-i*.34,-2.95,-4.215);o.position.copy(at);o.rotation.y=Math.PI;S.add(o);return{name,l,at}});
+function use(b){tone(700,.07,.2,'square');let on=false;
+ if(b.name==='FPS')on=hudMesh.visible=showFps=!showFps;
+ if(b.name==='FLY')on=fly=!fly;
+ if(b.name==='SPEED')on=boost=!boost;
+ if(b.name==='RESET')reset();
+ if(b.name==='HITBOX'){if(boxes){S.remove(boxes);boxes=null}else{boxes=new T.Group();solids.forEach(x=>boxes.add(new T.Box3Helper(x,0x00ff66)));S.add(boxes);on=true}}
+ b.l.m.color.set(on?0x55ff77:0xffffff)}
+// radio: a soft tune made in code
+let music=null,next=0,bar=0,radioCool=0;
+function toggleRadio(){tone(500,.05,.2,'square');if(music){music.disconnect();music=null}else if(ac){music=ac.createGain();music.connect(ac.destination);next=ac.currentTime+.1}}
+function note(midi,t,len,vol){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=440*2**((midi-69)/12);
+ g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+len*.25);g.gain.linearRampToValueAtTime(0,t+len);o.connect(g).connect(music);o.start(t);o.stop(t+len)}
+function playRadio(head){if(!music)return;music.gain.value=1/(1+head.distanceTo(V(-.2,.9,-1.75))/3);
+ if(ac.currentTime<next-.3)return;const c=[[48,64,67,71],[45,60,64,67],[41,57,60,64],[43,59,62,64]][bar++%4];
+ c.forEach(n=>note(n,next,3.4,.05));[1,3,2].forEach((k,i)=>note(c[k]+12,next+.4+i*.8,1.2,.035));next+=3.2}
+function extras(dt){const head=world(cam.position);radioCool-=dt;
+ for(const h of hands){if(!h.on||!h.tip)continue;const g=h.src.gamepad,squeeze=g&&g.buttons[1]&&g.buttons[1].pressed;
+  if(squeeze&&!h.squeezed&&(ventBox.distanceToPoint(h.pos)<.3||ventBox.distanceToPoint(h.tip)<.3)){ventOpen=!ventOpen;noise(.4,.5,600,'bandpass');
+   const i=solids.indexOf(ventBox);if(ventOpen)solids.splice(i,1);else solids.push(ventBox)}
+  h.squeezed=squeeze;
+  const onRadio=[h.pos,h.tip].some(a=>a.x>-.52&&a.x<.17&&a.y>.7&&a.y<1.13&&a.z>-1.95&&a.z<-1.52);
+  if(onRadio&&!h.onRadio&&radioCool<0){toggleRadio();radioCool=1}h.onRadio=onRadio;
+  const b=buttons.find(b=>Math.min(b.at.distanceTo(h.tip),b.at.distanceTo(h.pos))<.15);
+  if(b&&h.button!==b)use(b);h.button=b}
+ vent.position.y+=((ventOpen?-1.9:-3.3)-vent.position.y)*Math.min(1,dt*8);
+ playRadio(head);frames++;since+=dt;
+ if(since>.5){if(showFps)hud.draw(['FPS '+Math.round(frames/since)+'  '+(since/frames*1000).toFixed(1)+'ms','SPEED '+(hist.length?hist[hist.length-1].length().toFixed(1):0),'POS '+[P.x,P.y,P.z].map(v=>v.toFixed(1)).join(' '),'DRAWS '+R.info.render.calls],30);frames=0;since=0}}
 const clock=new T.Clock();
 R.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.033);
  if(R.xr.isPresenting&&dt>0)move(dt);

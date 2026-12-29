@@ -22,9 +22,8 @@ function tex(base,grid){const c=document.createElement('canvas');c.width=c.heigh
 const mat=c=>new T.MeshLambertMaterial({color:c});
 const wall=new T.MeshLambertMaterial({map:tex(135)}),tile=new T.MeshLambertMaterial({map:tex(150,true)});
 const solids=[];
-let meshCount=0;
 function mesh(w,h,d,x,y,z,m,parent=S,reflect=true){
- const e=(meshCount++%7)*.003,g=new T.BoxGeometry(w-e,h-e,d-e),u=g.attributes.uv,s=[[d,h],[d,h],[w,d],[w,d],[w,h],[w,h]];
+ const g=new T.BoxGeometry(w,h,d),u=g.attributes.uv,s=[[d,h],[d,h],[w,d],[w,d],[w,h],[w,h]];
  for(let i=0;i<24;i++){const f=s[i/4|0];u.setXY(i,u.getX(i)*f[0],u.getY(i)*f[1])}
  const o=new T.Mesh(g,m);o.position.set(x,y,z);parent.add(o);
  if(parent===S&&reflect)mirror.add(o.clone());return o}
